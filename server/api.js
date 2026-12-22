@@ -458,9 +458,6 @@ export default {
    }catch(e){console.error('Workspace operation failed',e?.message);return json({error:'Could not access cloud storage. Please try again.'},503)}
   }
 
-  if(request.method!=='GET'&&request.method!=='HEAD')return new Response('Method not allowed',{status:405});
-  const asset=ASSETS[path];if(typeof asset!=='string')return new Response('Not found',{status:404});
-  const type=path.endsWith('.css')?'text/css':path.endsWith('.js')?'application/javascript':'text/html';
-  return new Response(request.method==='HEAD'?null:asset,{headers:{'content-type':type+'; charset=utf-8','cache-control':'no-cache','x-content-type-options':'nosniff','referrer-policy':'same-origin'}});
+  return json({error:'Not found'},404);
  }
 };

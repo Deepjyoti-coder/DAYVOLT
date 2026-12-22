@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import api from '../server/api.js';
 
-const src = await readFile(new URL('../dist/server/index.js', import.meta.url), 'utf8');
-const { default: worker } = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
-
-// In-memory SQLite initialized with the real D1 migration files.
+// In-memory SQLite initialized with server/schema.sql.
 const sqlite = new DatabaseSync(':memory:');
 sqlite.exec('PRAGMA foreign_keys = ON;');
-sqlite.exec(await readFile(new URL('../drizzle/0000_accounts.sql', import.meta.url), 'utf8'));
-sqlite.exec(await readFile(new URL('../drizzle/0001_auth.sql', import.meta.url), 'utf8'));
+sqlite.exec(await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8'));
 
 const DB = {
   prepare(sql) {
@@ -39,7 +36,7 @@ const call = (path, { method = 'GET', body, cookie, origin = ORIGIN, extraHeader
   } else if (method !== 'GET' && method !== 'HEAD') {
     headers.origin = origin;
   }
-  return worker.fetch(new Request(ORIGIN + path, {
+  return api.fetch(new Request(ORIGIN + path, {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -66,10 +63,10 @@ const sampleData = (name) => ({
   systems: [],
 });
 
-// 1. Assets & unauthenticated access
-assert.equal((await call('/')).status, 200);
-assert.equal((await call('/style.css')).status, 200);
-assert.equal((await call('/app.js')).status, 200);
+// 1. Public assets exist & unauthenticated API access returns 401
+assert.ok((await readFile(new URL('../public/index.html', import.meta.url), 'utf8')).includes('DAYVOLT'));
+assert.ok((await readFile(new URL('../public/style.css', import.meta.url), 'utf8')).includes('--lime'));
+assert.ok((await readFile(new URL('../public/app.js', import.meta.url), 'utf8')).includes('BRAND_LOGO'));
 assert.deepEqual(await (await call('/api/session')).json(), { authenticated: false, user: null, name: null });
 assert.equal((await call('/api/workspace')).status, 401);
 

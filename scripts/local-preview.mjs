@@ -1,23 +1,20 @@
-// Development server with local SQLite persistence matching Cloudflare D1 migrations.
+// Local development server: serves static assets from public/ and /api/* via server/api.js + SQLite.
 import http from 'node:http';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs';
+import { resolve, extname, normalize } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import api from '../server/api.js';
 
 const root = resolve(import.meta.dirname, '..');
-const build = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: root, stdio: 'inherit' });
-if (build.status !== 0) process.exit(build.status || 1);
+const publicDir = resolve(root, 'public');
 
-// Initialize local SQLite database using the exact D1 migration files.
+// Initialize local SQLite database using server/schema.sql.
 const dataDir = resolve(root, '.data');
 mkdirSync(dataDir, { recursive: true });
 const dbPath = resolve(dataDir, 'dayvolt.sqlite');
 const sqlite = new DatabaseSync(dbPath);
 sqlite.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-sqlite.exec(readFileSync(resolve(root, 'drizzle/0000_accounts.sql'), 'utf8'));
-sqlite.exec(readFileSync(resolve(root, 'drizzle/0001_auth.sql'), 'utf8'));
+sqlite.exec(readFileSync(resolve(root, 'server/schema.sql'), 'utf8'));
 
 const DB = {
   prepare(sql) {
@@ -37,9 +34,22 @@ const DB = {
   },
 };
 
-const { default: worker } = await import(pathToFileURL(resolve(root, 'dist/server/index.js')));
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+};
+
 const port = Number(process.env.PORT || 3000);
 const origin = `http://127.0.0.1:${port}`;
+const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 const MAX_BODY_BYTES = 1_000_000;
 
 function readBody(req) {
@@ -60,21 +70,49 @@ function readBody(req) {
   });
 }
 
-const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+function serveStatic(reqPath, method, res) {
+  if (method !== 'GET' && method !== 'HEAD') {
+    res.writeHead(405, { 'Content-Type': 'text/plain' });
+    res.end('Method not allowed');
+    return;
+  }
+  const rel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+  const fullPath = normalize(resolve(publicDir, rel));
+  if (!fullPath.startsWith(publicDir) || !existsSync(fullPath) || !statSync(fullPath).isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Not found');
+    return;
+  }
+  const type = MIME[extname(fullPath).toLowerCase()] || 'application/octet-stream';
+  res.writeHead(200, {
+    'Content-Type': type,
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+  });
+  res.end(method === 'HEAD' ? undefined : readFileSync(fullPath));
+}
 
 const server = http.createServer(async (req, res) => {
   try {
     const reqHost = req.headers.host && allowedHosts.has(req.headers.host) ? req.headers.host : `127.0.0.1:${port}`;
     const reqOrigin = `http://${reqHost}`;
+    const url = new URL(req.url || '/', reqOrigin);
+    const method = (req.method || 'GET').toUpperCase();
+
+    if (!url.pathname.startsWith('/api/')) {
+      serveStatic(url.pathname, method, res);
+      return;
+    }
+
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) {
       if (name.startsWith('oai-authenticated-') || value == null) continue;
       headers.set(name, Array.isArray(value) ? value.join(', ') : value);
     }
-    const method = (req.method || 'GET').toUpperCase();
     const hasBody = method !== 'GET' && method !== 'HEAD';
     const body = hasBody ? await readBody(req) : undefined;
-    const response = await worker.fetch(new Request(new URL(req.url || '/', reqOrigin), {
+    const response = await api.fetch(new Request(url, {
       method,
       headers,
       body: hasBody && body.length ? body : undefined,

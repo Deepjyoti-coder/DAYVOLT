@@ -1,0 +1,13 @@
+import { readFile, writeFile, mkdir, rm, cp } from 'node:fs/promises';
+import { resolve } from 'node:path';
+const root=resolve(import.meta.dirname,'..');
+const files=['index.html','style.css','app.js'];
+const assets=Object.fromEntries(await Promise.all(files.map(async name=>['/'+name,await readFile(resolve(root,'web',name),'utf8')])));
+assets['/']=assets['/index.html'];
+const worker=await readFile(resolve(root,'worker/index.js'),'utf8');
+await rm(resolve(root,'dist'),{recursive:true,force:true});
+await mkdir(resolve(root,'dist/server'),{recursive:true});
+await mkdir(resolve(root,'dist/.openai'),{recursive:true});
+await writeFile(resolve(root,'dist/server/index.js'),'const ASSETS = '+JSON.stringify(assets)+';\n'+worker);
+await cp(resolve(root,'.openai/hosting.json'),resolve(root,'dist/.openai/hosting.json'));
+console.log('Built Worker with app assets');

@@ -1,0 +1,17 @@
+{
+  "name": "dayvolt",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "validate": "node scripts/validate-artifact.mjs",
+    "test": "node scripts/test.mjs",
+    "dev": "node scripts/local-preview.mjs",
+    "cf:login": "npx wrangler login",
+    "cf:db:create": "npx wrangler d1 create dayvolt-db",
+    "cf:db:migrate:local": "npx wrangler d1 migrations apply dayvolt-db --local",
+    "cf:db:migrate": "npx wrangler d1 migrations apply dayvolt-db --remote",
+    "cf:dev": "npx wrangler dev",
+    "cf:deploy": "npx wrangler deploy"
+  }
+}

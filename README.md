@@ -1,57 +1,82 @@
-# DAYVOLT — Charge your day. Level up your life.
+# DAYVOLT — Personal Growth OS for Gen Z
 
-A gamified personal growth app that helps you organize your day, build habits, track goals and become a better version of yourself — one small win at a time.
+Charge your day. Level up your life.  
+Founded by **Deepjyoti Saha** · Live: https://dayvolt-rho.vercel.app/
 
-Founder: Deepjyoti Saha
+## What's Included
 
-## Features
+- **Interactive Onboarding Spotlight Tour** (`public/tour.js`): Automatically launches after first login or guest entry; spotlights Dashboard, Daily Quests, Brain Dump, Schedule, Goals, Progress, Focus Zone, and VOLT Arena. Restart anytime from **Help & tour** or **Settings & data**. Stored separately per registered user via `/api/preferences`.
+- **Guest Experience & Safe Account Merge**: Guests see a clear **Sign In / Create Account** action instead of Profile, explore core features locally, and can safely merge guest data into a registered account without duplicates via `POST /api/workspace/merge`.
+- **Professional Data Export Center** (`public/export.js`):
+  - **Excel Workbook (`.xlsx`)** with 8 organized worksheets (User Summary, Daily Tasks & History, Habits & Routines, Goals & Milestones, Focus Sessions, XP & Level History, Weekly & Monthly Progress, Personal Notes) and formula-injection escaping.
+  - **Branded PDF Progress Report (`.pdf`)** with KPIs, 14-day bar chart, 28-day heatmap, goal bars, and achievements.
+  - **Advanced JSON Backup** (export/restore) with strict schema validation, secret stripping, and prototype-pollution protection.
+- **Smart Quick Log & Brain Dump** (`public/braindump.js`): Transparent **rule-based parser** (not generative AI) supporting multi-activity sentences, duration extraction, typo tolerance, custom categories, existing task matching, duplicate detection, confirmation preview, and optional voice-to-text with typed fallback.
+- **VOLT Arena** (`public/arena.js` & `server/arena.js`):
+  - Public, Friends, and Private **VOLT Squads** leaderboards (Weekly / Monthly / All-time across 5 categories).
+  - Normalized **0–100 VOLT Score** (see [SCORING.md](./SCORING.md)) with anti-gaming caps, idempotent XP ledger, rest days, timezone handling, and zero fake users.
+  - Friend search by public `@username`, requests, community & squad challenges, achievement badges, blocking, and reporting.
+  - **Private by default** with explicit opt-in consent and instant opt-out.
+- **Accounts, Profile & Security**: Salted PBKDF2-SHA-256 password hashing, HttpOnly/SameSite/Lax/Secure cookies, CSRF origin checks, rate limiting, session management, email/password updates, and full account cascade deletion.
 
-- Personal accounts (Sign up, Sign in, Log out, Log out all other devices, Change password, Delete account).
-- Full **Profile** management page: display name, bio/motto, customizable avatar color, email updates, and personal stats.
-- Personalized onboarding, optional starter packs, and customizable life systems.
-- Daily quests, recurring habits (daily/weekdays/weekends/custom days), one-time tasks, and bulk task creation.
-- Brain Dump quick logger, Focus timer, goals (manual or auto-tracked), searchable notes, XP, streaks, charts, and energy check-ins.
-- JSON backup import and export.
-
-## Project structure
+## Project Structure
 
 ```text
 DAYVOLT/
-├── public/                 # Static frontend served directly by Vercel
-│   ├── index.html
-│   ├── style.css
-│   └── app.js
-├── server/                 # Zero-dependency API handler & SQLite schema
-│   ├── api.js
-│   └── schema.sql
+├── public/
+│   ├── index.html          # App shell, nav, mobile nav, modal host
+│   ├── style.css           # Dark/lime/purple design system + Arena, Tour, Skeletons
+│   ├── app.js              # Core state, routing, auth, guest merge, UI views
+│   ├── export.js           # Lazy-loaded .xlsx, .pdf, and validated JSON backup engine
+│   ├── braindump.js        # Lazy-loaded rule-based NLP parser & voice-to-text helper
+│   ├── tour.js             # Lazy-loaded interactive spotlight onboarding tour
+│   └── arena.js            # Lazy-loaded VOLT Arena social dashboard
+├── server/
+│   ├── api.js              # Zero-dependency Fetch API router (auth, workspace, Arena)
+│   ├── arena.js            # Arena, friends, squads, challenges, XP ledger & merge APIs
+│   ├── scoring.js          # Authoritative 0–100 VOLT Score engine & timezone helpers
+│   ├── migrate.js          # Built-in system challenge definitions
+│   ├── schema.sql          # Full backward-compatible SQLite schema
+│   └── migrations/
+│       └── 001_volt_arena_and_xp.sql
 ├── scripts/
-│   ├── local-preview.mjs   # Local dev server (serves public/ + /api/* + SQLite)
-│   └── test.mjs            # End-to-end API & auth tests
-├── vercel.json             # Vercel outputDirectory: "public" & security headers
-├── package.json
-└── README.md
+│   ├── local-preview.mjs   # Local dev server (public/ + /api/* + SQLite)
+│   ├── test.mjs            # End-to-end API, security, auth & Arena tests
+│   ├── test-scoring.mjs    # VOLT Score unit tests
+│   ├── test-exports.mjs    # .xlsx, .pdf & formula-injection tests
+│   └── test-braindump.mjs  # Smart Brain Dump parser unit tests
+├── .env.example            # Environment variable template (no secrets)
+├── SCORING.md              # Detailed VOLT Score formula & anti-gaming rules
+├── vercel.json             # Vercel outputDirectory & security headers
+└── package.json
 ```
 
-## Deploy to Vercel
+## Run Locally (Full Backend + SQLite)
 
-1. Push this repo to GitHub.
-2. In Vercel, import the repository.
-3. `vercel.json` automatically configures `outputDirectory: "public"` — click **Deploy**.
-
-> **Note on storage when deployed statically on Vercel:** Without an attached database, Vercel serves `public/` statically. Accounts created on the static deployment still use salted PBKDF2-SHA-256 password hashing with isolated per-account workspaces, stored in the user's browser (`localStorage`) and labeled **On this device**. For cross-device cloud sync in production, connect a persistent database (e.g., Supabase, Neon Postgres, or Turso) and mount `server/api.js` as a serverless API.
-
-## Run locally (with real SQLite backend)
-
-Requires Node.js 22+.
+Requires **Node.js 22+**.
 
 ```bash
 npm run dev
 ```
 
-Open **http://127.0.0.1:3000** (or **http://localhost:3000**). Local accounts and progress are stored in `.data/dayvolt.sqlite` using `server/schema.sql`.
+Open **http://127.0.0.1:3000**. All accounts, XP transactions, squads, and workspace data are saved locally in `.data/dayvolt.sqlite`.
 
-## Run tests
+## Verification Commands
 
 ```bash
-npm test
+npm run build   # Syntax checks across all frontend & server modules
+npm test        # Unit, integration, export, Brain Dump, scoring & API tests
 ```
+
+## Deploy to Vercel
+
+1. Push the repository to GitHub.
+2. Import the repository in Vercel (`vercel.json` automatically configures `outputDirectory: "public"` and security headers).
+3. Configure environment variables from [`.env.example`](./.env.example).
+4. **Persistent Database Note:** Vercel static hosting serves `public/` directly without a shared database. For cross-device cloud sync and public **VOLT Arena** leaderboards in production, mount `server/api.js` behind a persistent SQL database adapter (`env.DB` with D1-compatible `.prepare().bind().first()/.all()/.run()` methods — e.g., Cloudflare D1, Turso/libSQL, or Neon Postgres) and run `server/migrations/001_volt_arena_and_xp.sql` once. When no backend DB is attached, DAYVOLT transparently stays in device-only mode and never fakes public leaderboard users.
+
+## Database Migration & Rollback
+
+- **Apply migration:** All statements in `server/migrations/001_volt_arena_and_xp.sql` use `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`, preserving all existing `users`, `sessions`, and `user_workspaces` rows untouched.
+- **Rollback code:** Revert to the previous git commit (`git revert <commit>` or redeploy previous Vercel deployment) — original tables (`users`, `sessions`, `user_workspaces`) were never modified destructively.
+- **Rollback schema (if ever needed):** Back up `.data/dayvolt.sqlite` (or your production DB) first, then optionally drop only the new Arena/XP tables listed in `001_volt_arena_and_xp.sql`. Existing user accounts and workspaces remain intact.

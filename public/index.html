@@ -21,22 +21,25 @@
     <button data-page="goals" class="nav"><span data-icon="target"></span> Goals</button>
     <button data-page="notes" class="nav"><span data-icon="note"></span> Notes</button>
     <button data-page="focus" class="nav"><span data-icon="timer"></span> Focus zone</button>
+    <button data-page="arena" class="nav"><span data-icon="trophy"></span> VOLT Arena</button>
   </nav>
   <div class="nav-label systems-label">YOUR SYSTEMS</div>
   <div class="systems" id="systemNav"></div>
   <div class="sidebar-bottom">
     <div class="mini-card"><div class="mini-icon">⚡</div><div><b>Build momentum</b><p>Small wins compound.</p></div></div>
-    <button class="nav" id="settingsButton"><span data-icon="settings"></span> Settings & data</button>
+    <button class="nav" id="tourButton" type="button"><span data-icon="sparkle"></span> Help &amp; tour</button>
+    <button class="nav" id="settingsButton"><span data-icon="settings"></span> Settings &amp; data</button>
     <button class="nav logout-nav hidden" id="logoutSidebarBtn" type="button"><span data-icon="logout"></span> Log out</button>
-    <button class="profile profile-button" id="profileButton" type="button"><div class="avatar" id="profileAvatar">D</div><div class="profile-text"><b id="profileName">DAYVOLT</b><small id="profileMode"></small></div><span class="status-dot"></span></button>
+    <button class="btn primary guest-auth-sidebar hidden" id="guestSignInSidebarBtn" type="button">Sign In / Create Account</button>
+    <button class="profile profile-button hidden" id="profileButton" type="button"><div class="avatar" id="profileAvatar">D</div><div class="profile-text"><b id="profileName">DAYVOLT</b><small id="profileMode"></small></div><span class="status-dot"></span></button>
   </div>
 </aside>
 <main>
-<header class="topbar"><div class="breadcrumb"><span class="muted">Workspace</span><span class="slash">/</span><b id="breadcrumb">Today</b></div><div class="top-actions"><span id="syncStatus" class="sync-status" role="status"></span><span id="topDate" class="top-date"></span><button class="btn small outline hidden" id="signInTopBtn" type="button">Sign in</button><button class="top-avatar hidden" id="topAvatarBtn" type="button" aria-label="Manage profile" title="Manage profile"><span id="topAvatarText">D</span></button><button class="icon-btn" id="settingsMobile" aria-label="Settings" data-icon="settings"></button><button class="btn primary" id="quickButton"><span data-icon="plus"></span> Quick log <kbd>Q</kbd></button></div></header>
+<header class="topbar"><div class="breadcrumb"><span class="muted">Workspace</span><span class="slash">/</span><b id="breadcrumb">Today</b></div><div class="top-actions"><span id="syncStatus" class="sync-status" role="status"></span><span id="topDate" class="top-date"></span><button class="btn small outline hidden" id="signInTopBtn" type="button">Sign in / Sign up</button><button class="top-avatar hidden" id="topAvatarBtn" type="button" aria-label="Manage profile" title="Manage profile"><span id="topAvatarText">D</span></button><button class="icon-btn" id="settingsMobile" aria-label="Settings" data-icon="settings"></button><button class="btn primary" id="quickButton"><span data-icon="plus"></span> Quick log <kbd>Q</kbd></button></div></header>
 <section id="content" class="content"></section>
 </main>
 </div>
-<nav class="mobile-nav hidden" id="mobileNav"><button data-page="today" class="active"><span data-icon="home"></span>Today</button><button data-page="schedule"><span data-icon="calendar"></span>Plan</button><button data-page="progress"><span data-icon="chart"></span>Progress</button><button data-page="goals"><span data-icon="target"></span>Goals</button><button data-page="notes"><span data-icon="note"></span>Notes</button></nav>
+<nav class="mobile-nav hidden" id="mobileNav"><button data-page="today" class="active"><span data-icon="home"></span>Today</button><button data-page="schedule"><span data-icon="calendar"></span>Plan</button><button data-page="progress"><span data-icon="chart"></span>Progress</button><button data-page="goals"><span data-icon="target"></span>Goals</button><button data-page="arena"><span data-icon="trophy"></span>Arena</button><button data-page="focus"><span data-icon="timer"></span>Focus</button></nav>
 <div class="modal-backdrop hidden" id="modalBackdrop"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status" class="toast"></div>
 <script src="app.js"></script>

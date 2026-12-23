@@ -1,3 +1,5 @@
+import { handleArenaRoutes, syncWorkspaceArtifacts, ensureUserPreferences, ensurePublicProfile } from './arena.js';
+
 const MAX_JSON=750000;
 const MAX_AUTH_JSON=8192;
 const SESSION_COOKIE='dayvolt_session';
@@ -195,6 +197,8 @@ function validData(d){
   if(!Object.entries(d.done).every(([date,logs])=>validDate(date)&&isRecord(logs)&&Object.values(logs).every(l=>isRecord(l)&&typeof l.title==='string'&&typeof l.category==='string'&&Number.isFinite(l.minutes))))return false;
   if(d.profile!=null&&(!isRecord(d.profile)||typeof d.profile.name!=='string'||d.profile.name.length>80||(d.profile.bio!=null&&(typeof d.profile.bio!=='string'||d.profile.bio.length>200))||(d.profile.avatarColor!=null&&(typeof d.profile.avatarColor!=='string'||!/^#[a-fA-F0-9]{6}$/.test(d.profile.avatarColor)))))return false;
   if(d.systems!=null&&(!Array.isArray(d.systems)||d.systems.length>30||!d.systems.every(s=>isRecord(s)&&typeof s.id==='string'&&typeof s.name==='string'&&typeof s.color==='string'&&/^#[a-fA-F0-9]{6}$/.test(s.color))))return false;
+  if(d.focusSessions!=null&&(!Array.isArray(d.focusSessions)||d.focusSessions.length>2000||!d.focusSessions.every(f=>isRecord(f)&&typeof f.id==='string'&&validDate(f.date)&&Number.isFinite(f.minutes))))return false;
+  if(d.activityLogs!=null&&(!Array.isArray(d.activityLogs)||d.activityLogs.length>3000||!d.activityLogs.every(a=>isRecord(a)&&typeof a.id==='string'&&validDate(a.date)&&typeof a.title==='string')))return false;
   return Number.isFinite(d.timer.minutes)&&Number.isFinite(d.timer.remaining);
 }
 
@@ -210,7 +214,9 @@ export default {
       const user=await getSessionUser(request,env);
       if(!user)return json({authenticated:false,user:null,name:null});
       const countRow=await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND expires_at > ?').bind(user.id,new Date().toISOString()).first();
-      return json({authenticated:true,user:publicUser(user),name:user.name,activeSessions:Number(countRow?.n||1)});
+      const preferences=await ensureUserPreferences(env.DB,user.id);
+      const publicProfile=await ensurePublicProfile(env.DB,user);
+      return json({authenticated:true,user:publicUser(user),name:user.name,activeSessions:Number(countRow?.n||1),preferences,publicProfile});
     }catch(e){
       console.error('Session lookup failed',e?.message);
       return json({error:'Could not verify session. Please try again.'},503);
@@ -242,8 +248,10 @@ export default {
       const now=new Date().toISOString();
       await env.DB.prepare('INSERT INTO users (id,email,name,password_hash,created_at) VALUES (?, ?, ?, ?, ?)')
         .bind(id,email,name,passwordHash,now).run();
+      await ensureUserPreferences(env.DB,id);
+      await ensurePublicProfile(env.DB,{id,name,email,createdAt:now});
       const cookie=await createSession(env,id,url);
-      const user={id,name,email};
+      const user={id,name,email,createdAt:now};
       return json({authenticated:true,user,name},201,{'set-cookie':cookie});
     }catch(e){
       if(/UNIQUE constraint/i.test(e?.message||'')){
@@ -418,9 +426,30 @@ export default {
         return json({error:'Password is incorrect.'},401);
       }
       clearAttempts(rateKey);
-      await env.DB.prepare('DELETE FROM user_workspaces WHERE user_id = ?').bind(user.id).run();
-      await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
-      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();
+      // Explicitly clean up all user-owned records across tables.
+      const ownedDeletes=[
+        ['DELETE FROM challenge_participants WHERE user_id = ?',user.id],
+        ['DELETE FROM squad_members WHERE user_id = ?',user.id],
+        ['DELETE FROM friend_requests WHERE from_user_id = ? OR to_user_id = ?',user.id,user.id],
+        ['DELETE FROM friendships WHERE user_id = ? OR friend_id = ?',user.id,user.id],
+        ['DELETE FROM user_blocks WHERE blocker_id = ? OR blocked_id = ?',user.id,user.id],
+        ['DELETE FROM user_reports WHERE reporter_id = ? OR target_user_id = ?',user.id,user.id],
+        ['DELETE FROM focus_sessions WHERE user_id = ?',user.id],
+        ['DELETE FROM xp_transactions WHERE user_id = ?',user.id],
+        ['DELETE FROM activity_logs WHERE user_id = ?',user.id],
+        ['DELETE FROM score_snapshots WHERE user_id = ?',user.id],
+        ['DELETE FROM daily_tasks WHERE user_id = ?',user.id],
+        ['DELETE FROM public_profiles WHERE user_id = ?',user.id],
+        ['DELETE FROM user_preferences WHERE user_id = ?',user.id],
+        ['DELETE FROM user_workspaces WHERE user_id = ?',user.id],
+        ['DELETE FROM sessions WHERE user_id = ?',user.id],
+        ['DELETE FROM users WHERE id = ?',user.id],
+      ];
+      for(const [sql,...params] of ownedDeletes){
+        try{await env.DB.prepare(sql).bind(...params).run();}catch{}
+      }
+      // Clean up orphaned squads whose owner deleted their account
+      try{await env.DB.prepare('DELETE FROM squads WHERE owner_id = ?').bind(user.id).run();}catch{}
       return json({deleted:true,authenticated:false},200,{'set-cookie':sessionCookieHeader('',url,0)});
     }catch(e){
       console.error('Account deletion failed',e?.message);
@@ -452,10 +481,28 @@ export default {
         result=await env.DB.prepare('UPDATE user_workspaces SET data=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=?').bind(data,now,user.id,body.revision).run();
       }
       if(!result.meta.changes)return json({error:'Your workspace was updated elsewhere. Reload it before saving again.'},409);
+      try{
+        const prefs=await ensureUserPreferences(env.DB,user.id);
+        await syncWorkspaceArtifacts(env.DB,user,body.data,prefs);
+      }catch(syncErr){console.error('Artifact sync warning',syncErr?.message);}
       return json({revision:body.revision+1});
     }
     return json({error:'Method not allowed'},405);
    }catch(e){console.error('Workspace operation failed',e?.message);return json({error:'Could not access cloud storage. Please try again.'},503)}
+  }
+
+  if(path==='/api/preferences'||path==='/api/workspace/merge'||path.startsWith('/api/xp/')||path.startsWith('/api/arena/')){
+    try{
+      const user=await getSessionUser(request,env);
+      const handled=await handleArenaRoutes({
+        request,url,path,env,user,
+        deps:{json,isSameOrigin,readJsonBody,isRateLimited,recordAttempt,validData},
+      });
+      if(handled)return handled;
+    }catch(e){
+      console.error('Arena/API route failed',path,e?.message);
+      return json({error:'Request failed. Please try again.',code:'SERVER_ERROR'},503);
+    }
   }
 
   return json({error:'Not found'},404);

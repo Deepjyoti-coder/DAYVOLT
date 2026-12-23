@@ -82,6 +82,18 @@ let state=null, account=null, mode='entry', authTab='login', authError='', authB
 let onboardPacks=new Set(), ready=false;
 function base(name=''){return {tasks:[],done:{},notes:[],goals:[],moods:{},focusSessions:[],activityLogs:[],timer:{minutes:25,remaining:1500,end:null,category:'study',label:'Focus session'},started:today(),profile:{name,onboarded:false,bio:'',avatarColor:'#b7a3ff'},systems:DEFAULT_SYSTEMS.map(c=>({...c}))}}
 function safeRead(){try{let s=JSON.parse(localStorage.getItem(STORE));return validateBackup(s)?s:null}catch{return null}}
+function findAnyLocalWorkspace(){
+  const g=safeRead();
+  if(g&&hasMeaningfulData(g))return {source:'guest',key:STORE,data:g};
+  try{
+    const users=_readLocalUsers();
+    for(const u of users){
+      const ws=_readLocalWs(u.id);
+      if(ws&&hasMeaningfulData(ws))return {source:'local-account',key:localWsKey(u.id),data:ws,email:u.email};
+    }
+  }catch{}
+  return g?{source:'guest',key:STORE,data:g}:null;
+}
 function normalize(s,name=''){s.profile=s.profile&&typeof s.profile.name==='string'?s.profile:{name:name||'Deep',onboarded:true};s.profile.name=(s.profile.name||name||'Friend').slice(0,80);s.profile.bio=typeof s.profile.bio==='string'?s.profile.bio.slice(0,200):'';s.profile.avatarColor=typeof s.profile.avatarColor==='string'&&/^#[a-fA-F0-9]{6}$/.test(s.profile.avatarColor)?s.profile.avatarColor:'#b7a3ff';s.focusSessions=Array.isArray(s.focusSessions)?s.focusSessions:[];s.activityLogs=Array.isArray(s.activityLogs)?s.activityLogs:[];s.systems=Array.isArray(s.systems)&&s.systems.length?s.systems.filter(c=>c&&/^[a-zA-Z0-9_-]+$/.test(c.id)&&typeof c.name==='string'&&/^#[a-fA-F0-9]{6}$/.test(c.color)).map(c=>({id:c.id,name:c.name.slice(0,32),color:c.color,icon:ICONS[c.icon]?c.icon:'sparkle'})):DEFAULT_SYSTEMS.map(c=>({...c}));if(!s.systems.length)s.systems=DEFAULT_SYSTEMS.map(c=>({...c}));return s}
 function setState(s){state=normalize(s,account?.name||'');CATS=state.systems; if(!CATS.some(c=>c.id===state.timer.category))state.timer.category=CATS[0].id}
 function updateSync(text,kind=''){const isAcc=isAccountMode();let el=$('#syncStatus');if(el){el.textContent=text;el.className='sync-status '+kind;el.title=text}if($('#profileMode'))$('#profileMode').textContent=mode==='cloud'?(account?.email||text||'Cloud account'):mode==='local-account'?(account?.email||text||'This device'):'Guest · this device';if($('#signInTopBtn'))$('#signInTopBtn').classList.toggle('hidden',mode!=='guest');if($('#guestSignInSidebarBtn'))$('#guestSignInSidebarBtn').classList.toggle('hidden',mode!=='guest');if($('#profileButton'))$('#profileButton').classList.toggle('hidden',!isAcc);if($('#logoutSidebarBtn'))$('#logoutSidebarBtn').classList.toggle('hidden',!isAcc);if($('#topAvatarBtn'))$('#topAvatarBtn').classList.toggle('hidden',!isAcc)}
@@ -121,7 +133,7 @@ function entryPage(error='',tab=authTab){
  mode='entry';ready=false;initialLocal=safeRead();
  $('#app').classList.add('hidden');$('#mobileNav').classList.add('hidden');$('#entry').classList.remove('hidden');
  const isSignup=authTab==='signup';
- $('#entry').innerHTML='<div class="entry-card"><div class="entry-art"><div><div class="brand"><span class="brand-icon">'+BRAND_LOGO+'</span><div>DAYVOLT<span class="lime">.</span><small>CHARGE YOUR DAY</small></div></div><h1>Charge your <span class="lime">day.</span></h1><p>DAYVOLT is a gamified personal growth app that helps you organize your day, build habits, track goals and become a better version of yourself — one small win at a time.</p></div><div class="entry-preview"><div class="entry-preview-row">'+catIcon('study')+' Study session <b>+20 XP</b></div><div class="entry-preview-row">'+catIcon('fitness')+' Workout <b>+20 XP</b></div><div class="entry-preview-row">'+catIcon('selfcare')+' Self-care <b>+20 XP</b></div></div></div><div class="entry-actions"><div><h2>'+(isSignup?'Create your account.':'Welcome back.')+'</h2><p style="margin-top:5px">'+(isSignup?'Track your own habits, goals and XP in a private workspace.':'Sign in to continue your streaks and progress.')+'</p></div><div class="auth-tabs" role="tablist"><button type="button" role="tab" aria-selected="'+(!isSignup)+'" class="auth-tab '+(!isSignup?'active':'')+'" data-auth-tab="login">Sign in</button><button type="button" role="tab" aria-selected="'+isSignup+'" class="auth-tab '+(isSignup?'active':'')+'" data-auth-tab="signup">Create account</button></div><form id="authForm" class="auth-form" data-mode="'+authTab+'">'+(isSignup?'<div><label for="authName">Your name</label><input id="authName" name="name" class="field" required maxlength="80" autocomplete="name" placeholder="Deepjyoti Saha"></div>':'')+'<div><label for="authEmail">Email</label><input id="authEmail" name="email" type="email" class="field" required maxlength="254" autocomplete="email" placeholder="you@example.com"></div><div><label for="authPassword">Password</label><div class="password-wrap"><input id="authPassword" name="password" type="'+(authShowPass?'text':'password')+'" class="field" required minlength="'+(isSignup?'8':'1')+'" maxlength="128" autocomplete="'+(isSignup?'new-password':'current-password')+'" placeholder="'+(isSignup?'At least 8 characters':'Enter your password')+'"><button type="button" class="password-toggle" data-act="toggle-password" aria-label="'+(authShowPass?'Hide password':'Show password')+'">'+(authShowPass?'Hide':'Show')+'</button></div>'+(isSignup?'<span class="auth-field-hint">Use at least 8 characters.</span>':'')+'</div>'+(authError?'<p class="auth-error" role="alert">'+esc(authError)+'</p>':'')+'<button class="btn primary" type="submit" '+(authBusy?'disabled':'')+'>'+(authBusy?(isSignup?'Creating account…':'Signing in…'):(isSignup?'Create account':'Sign in'))+'</button></form><div class="divider-text">or</div><button class="btn outline" data-entry="guest">'+(initialLocal?'Continue as guest on this device':'Try as guest')+'</button><p class="privacy">Every account has its own private, isolated workspace. Guest progress stays only in this browser.</p><p class="brand-credit">Founded by Deepjyoti Saha</p></div></div>';
+ $('#entry').innerHTML='<div class="entry-card"><div class="entry-art"><div><div class="brand"><span class="brand-icon">'+BRAND_LOGO+'</span><div>DAYVOLT<span class="lime">.</span><small>CHARGE YOUR DAY</small></div></div><h1>Charge your <span class="lime">day.</span></h1><p>DAYVOLT is a gamified personal growth app that helps you organize your day, build habits, track goals and become a better version of yourself — one small win at a time.</p></div><div class="entry-preview"><div class="entry-preview-row">'+catIcon('study')+' Study session <b>+20 XP</b></div><div class="entry-preview-row">'+catIcon('fitness')+' Workout <b>+20 XP</b></div><div class="entry-preview-row">'+catIcon('selfcare')+' Self-care <b>+20 XP</b></div></div></div><div class="entry-actions"><div><h2>'+(isSignup?'Create your account.':'Welcome back.')+'</h2><p style="margin-top:5px">'+(isSignup?'Track your own habits, goals and XP in a private workspace.':'Sign in to continue your streaks and progress.')+'</p></div><div class="auth-tabs" role="tablist"><button type="button" role="tab" aria-selected="'+(!isSignup)+'" class="auth-tab '+(!isSignup?'active':'')+'" data-auth-tab="login">Sign in</button><button type="button" role="tab" aria-selected="'+isSignup+'" class="auth-tab '+(isSignup?'active':'')+'" data-auth-tab="signup">Create account</button></div><form id="authForm" class="auth-form" data-mode="'+authTab+'">'+(isSignup?'<div><label for="authName">Your name</label><input id="authName" name="name" class="field" required maxlength="80" autocomplete="name" placeholder="Deepjyoti Saha"></div>':'')+'<div><label for="authEmail">Email</label><input id="authEmail" name="email" type="email" class="field" required maxlength="254" autocomplete="email" placeholder="you@example.com"></div><div><label for="authPassword">Password</label><div class="password-wrap"><input id="authPassword" name="password" type="'+(authShowPass?'text':'password')+'" class="field" required minlength="'+(isSignup?'8':'1')+'" maxlength="128" autocomplete="'+(isSignup?'new-password':'current-password')+'" placeholder="'+(isSignup?'At least 8 characters':'Enter your password')+'"><button type="button" class="password-toggle" data-act="toggle-password" aria-label="'+(authShowPass?'Hide password':'Show password')+'">'+(authShowPass?'Hide':'Show')+'</button></div>'+(isSignup?'<span class="auth-field-hint">Use at least 8 characters.</span>':'')+'</div>'+(authError?'<p class="auth-error" role="alert">'+esc(authError)+'</p>':'')+'<button class="btn primary" type="submit" '+(authBusy?'disabled':'')+'>'+(authBusy?(isSignup?'Creating account…':'Signing in…'):(isSignup?'Create account':'Sign in'))+'</button></form><div class="divider-text">or</div><button class="btn outline" data-entry="guest">'+(initialLocal?'Continue as guest on this device':'Try as guest')+'</button><p class="privacy">'+(serverApiAvailable?'Every account is cloud-synced across all your devices. Guest progress stays only in this browser.':'Device-only mode: cloud database is not configured on this server yet, so accounts currently save only in this browser. Add TURSO_DATABASE_URL &amp; TURSO_AUTH_TOKEN in Vercel to enable cross-device sync.')+'</p><p class="brand-credit">Founded by Deepjyoti Saha</p></div></div>';
 }
 async function loadCloudWorkspace(user,sessionsCount=1,prefs=null){
  account={id:user.id||'',name:user.name||'',email:user.email||'',createdAt:user.createdAt||''};
@@ -137,13 +149,16 @@ async function loadCloudWorkspace(user,sessionsCount=1,prefs=null){
  if(!r.ok)throw Error('Could not load your workspace.');
  const cloud=await r.json();
  revision=cloud.revision||0;
- initialLocal=safeRead();
+ const localFound=findAnyLocalWorkspace();
+ initialLocal=localFound?.data||null;
+ initialLocalKey=localFound?.key||STORE;
  setState(cloud.data||base(account.name));
  if(state.profile.onboarded){
    enterWorkspace();
-   if(initialLocal&&hasMeaningfulData(initialLocal))promptGuestMerge();
+   if(initialLocal&&hasMeaningfulData(initialLocal))promptGuestMerge(localFound?.source==='local-account'?localFound.email:'');
  }else onboarding();
 }
+let initialLocalKey=STORE;
 function hasMeaningfulData(ws){return Boolean(ws&&((ws.tasks?.length||0)>0||(ws.notes?.length||0)>0||(ws.goals?.length||0)>0||Object.keys(ws.done||{}).length>0))}
 function localMergeWorkspaces(existing,guest){
   const merged=structuredClone(existing);
@@ -158,8 +173,9 @@ function localMergeWorkspaces(existing,guest){
   for(const [d,m] of Object.entries(guest.moods||{})){if(!merged.moods[d])merged.moods[d]=m}
   return {merged,stats:{tasksAdded,completionsMerged:compAdded,notesAdded,goalsAdded}};
 }
-function promptGuestMerge(){
-  modal('Merge guest progress?','<p class="subtitle">We found progress saved as a guest on this device. Merge it safely into your signed-in account? Existing items won’t be duplicated or overwritten.</p><div class="modal-actions"><button class="btn outline" type="button" data-act="dismiss-merge">Keep separate</button><button class="btn primary" type="button" data-act="confirm-merge">Merge guest data</button></div>');
+function promptGuestMerge(localEmail=''){
+  const label=localEmail?`We found a previous local-device account (<b>${esc(localEmail)}</b>) on this device.`:'We found progress saved on this device.';
+  modal('Upload local progress to cloud?','<p class="subtitle">'+label+' Merge it safely into your cloud account so you can access it from any device? Existing items won’t be duplicated or overwritten.</p><div class="modal-actions"><button class="btn outline" type="button" data-act="dismiss-merge">Keep separate</button><button class="btn primary" type="button" data-act="confirm-merge">Upload & merge</button></div>');
 }
 async function performGuestMerge(){
   if(!initialLocal||!isAccountMode())return;
@@ -167,17 +183,17 @@ async function performGuestMerge(){
     try{
       const res=await fetch('/api/workspace/merge',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({guestData:initialLocal})});
       const data=await res.json().catch(()=>({}));
-      if(!res.ok){toast(data.error||'Could not merge guest data.');return}
+      if(!res.ok){toast(data.error||'Could not merge local data.');return}
       setState(data.data);revision=data.revision;initialLocal=null;
-      try{localStorage.removeItem(STORE);localStorage.removeItem(GUEST_FLAG)}catch{}
+      try{if(initialLocalKey)localStorage.removeItem(initialLocalKey);localStorage.removeItem(GUEST_FLAG)}catch{}
       closeModal();render();
       const st=data.stats||{};
-      toast(`Merged: ${st.tasksAdded||0} tasks, ${st.completionsMerged||0} wins, ${st.notesAdded||0} notes, ${st.goalsAdded||0} goals.`);
-    }catch{toast('Could not reach the server. Guest data is still safe on this device.')}
+      toast(`Synced to cloud: ${st.tasksAdded||0} tasks, ${st.completionsMerged||0} wins, ${st.notesAdded||0} notes, ${st.goalsAdded||0} goals.`);
+    }catch{toast('Could not reach the server. Your local data is still safe on this device.')}
   }else{
     const {merged,stats}=localMergeWorkspaces(state,initialLocal);
     setState(merged);initialLocal=null;
-    try{localStorage.removeItem(STORE);localStorage.removeItem(GUEST_FLAG)}catch{}
+    try{if(initialLocalKey)localStorage.removeItem(initialLocalKey);localStorage.removeItem(GUEST_FLAG)}catch{}
     save();closeModal();render();
     toast(`Merged: ${stats.tasksAdded} tasks, ${stats.completionsMerged} wins, ${stats.notesAdded} notes, ${stats.goalsAdded} goals.`);
   }

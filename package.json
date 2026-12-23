@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node --check public/app.js && node --check public/export.js && node --check public/braindump.js && node --check public/tour.js && node --check server/api.js && node --check server/workspace-extras.js && echo DAYVOLT ready in public/",
-    "test": "node scripts/test-exports.mjs && node scripts/test-braindump.mjs && node scripts/test.mjs",
+    "build": "node --check public/app.js && node --check public/export.js && node --check public/braindump.js && node --check public/tour.js && node --check server/api.js && node --check server/workspace-extras.js && node --check server/db-turso.js && node --check api/index.js && echo DAYVOLT ready",
+    "test": "node scripts/test-turso.mjs && node scripts/test-exports.mjs && node scripts/test-braindump.mjs && node scripts/test.mjs",
     "dev": "node scripts/local-preview.mjs"
   }
 }

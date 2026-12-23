@@ -144,9 +144,10 @@ let schemaReadyPromise = null;
 export function createTursoDB({ url, authToken, fetchImpl = fetch } = {}) {
   const endpoint = normalizeEndpoint(url);
   if (!endpoint) throw new Error('Invalid TURSO_DATABASE_URL / DATABASE_URL');
+  const cleanToken = String(authToken || '').trim();
   const headers = {
     'content-type': 'application/json',
-    ...(authToken ? { authorization: `Bearer ${authToken}` } : {}),
+    ...(cleanToken ? { authorization: `Bearer ${cleanToken}` } : {}),
   };
 
   async function pipeline(requests) {
@@ -229,8 +230,8 @@ export function resetSchemaCacheForTests() {
 }
 
 export function getCloudDBFromEnv(env = process.env) {
-  const url = env.TURSO_DATABASE_URL || env.DATABASE_URL || '';
-  const authToken = env.TURSO_AUTH_TOKEN || env.DATABASE_AUTH_TOKEN || '';
+  const url = (env.TURSO_DATABASE_URL || env.DATABASE_URL || env.LIBSQL_URL || env.TURSO_URL || '').trim();
+  const authToken = (env.TURSO_AUTH_TOKEN || env.DATABASE_AUTH_TOKEN || env.LIBSQL_AUTH_TOKEN || '').trim();
   if (!url) return null;
   return createTursoDB({ url, authToken });
 }

@@ -121,7 +121,25 @@ async function flush(){
  }catch{dirty=true;syncError='No connection. Your changes are still open in this tab.';updateSync('Offline · unsaved','error')}
  finally{syncing=false;if(dirty&&!syncConflict&&!syncError){clearTimeout(syncTimer);syncTimer=setTimeout(flush,120)}}
 }
-window.addEventListener('online',()=>{if(mode==='cloud'&&dirty&&!syncConflict){syncError='';flush()}});
+window.addEventListener('online',()=>{if(mode==='cloud'&&dirty&&!syncConflict){syncError='';flush()}else if(mode==='cloud'&&!dirty&&!syncing){pullLatestCloudWorkspace()}});
+async function pullLatestCloudWorkspace(){
+  if(mode!=='cloud'||dirty||syncing||!ready)return;
+  try{
+    const r=await fetch('/api/workspace',{cache:'no-store',credentials:'same-origin'});
+    if(r.status===401){toast('Session expired. Please sign in again.');signOut();return}
+    if(!r.ok)return;
+    const cloud=await r.json();
+    if(cloud.data&&cloud.revision>revision){
+      revision=cloud.revision;
+      setState(cloud.data);
+      syncConflict=false;syncError='';
+      render();
+      updateSync('Synced from cloud','synced');
+    }
+  }catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pullLatestCloudWorkspace()});
+window.addEventListener('focus',()=>pullLatestCloudWorkspace());
 window.addEventListener('beforeunload',e=>{if(mode==='cloud'&&(dirty||syncing)){e.preventDefault();e.returnValue=''}});
 function profileName(){return (state?.profile?.name||account?.name||'Friend').trim()||'Friend'}
 function preferredName(){return profileName().split(/\s+/)[0]}

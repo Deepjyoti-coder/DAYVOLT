@@ -234,7 +234,7 @@ assert.equal(sqlite.prepare('SELECT id FROM users WHERE email = ?').get('bob@exa
 assert.equal(sqlite.prepare('SELECT user_id FROM user_workspaces WHERE user_id = ?').get(bobInfo.user.id), undefined);
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(bobInfo.user.id).n, 0);
 
-// ── NEW FEATURE E2E TESTS: Tour prefs, Guest merge & Idempotent XP ──
+// ── NEW FEATURE E2E TESTS: Tour prefs, Guest merge, Idempotent XP, VOLT Arena, Privacy & Safety ──
 const caraSignup = await call('/api/auth/signup', {
   method: 'POST',
   body: { name: 'Cara', email: 'cara@example.com', password: 'cara-password-1' },
@@ -255,10 +255,11 @@ const danInfo = await danSignup.json();
 const caraPrefs0 = await (await call('/api/preferences', { cookie: caraCookie })).json();
 assert.equal(caraPrefs0.preferences.tourCompleted, false);
 const caraPrefs1 = await (await call('/api/preferences', {
-  method: 'PATCH', cookie: caraCookie, body: { tourCompleted: true, timezone: 'Asia/Kolkata' },
+  method: 'PATCH', cookie: caraCookie, body: { tourCompleted: true, timezone: 'Asia/Kolkata', restDays: [0, 6] },
 })).json();
 assert.equal(caraPrefs1.preferences.tourCompleted, true);
 assert.equal(caraPrefs1.preferences.timezone, 'Asia/Kolkata');
+assert.deepEqual(caraPrefs1.preferences.restDays, [0, 6]);
 // Dan's tour state remains independent
 const danPrefs0 = await (await call('/api/preferences', { cookie: danCookie })).json();
 assert.equal(danPrefs0.preferences.tourCompleted, false);
@@ -315,9 +316,82 @@ assert.equal(awardedCount, 1, 'Concurrent duplicate XP requests must only award 
 const xpHist = await (await call('/api/xp/history', { cookie: caraCookie })).json();
 assert.ok(xpHist.items.length >= 1);
 
+// 16. Privacy defaults: private by default, explicit consent required to opt in
+const caraPriv0 = await (await call('/api/arena/privacy', { cookie: caraCookie })).json();
+assert.equal(caraPriv0.profile.leaderboardOptIn, false);
+assert.equal(caraPriv0.profile.isPublic, false);
+assert.equal((await call('/api/arena/privacy', {
+  method: 'PUT', cookie: caraCookie, body: { username: 'cara_volt', displayName: 'Cara V', leaderboardOptIn: true, consentAccepted: false },
+})).status, 400);
+assert.equal((await call('/api/arena/privacy', {
+  method: 'PUT', cookie: caraCookie, body: { username: 'cara_volt', bioPublic: 'Reach me at cara@example.com' },
+})).status, 400);
+assert.equal((await call('/api/arena/privacy', {
+  method: 'PUT', cookie: caraCookie,
+  body: { username: 'cara_volt', displayName: 'Cara V', bioPublic: 'Consistent builder', leaderboardOptIn: true, consentAccepted: true },
+})).status, 200);
+assert.equal((await call('/api/arena/privacy', {
+  method: 'PUT', cookie: danCookie,
+  body: { username: 'dan_volt', displayName: 'Dan R', leaderboardOptIn: true, consentAccepted: true },
+})).status, 200);
+
+await call('/api/workspace', {
+  method: 'PUT', cookie: danCookie,
+  body: { data: { ...sampleData('Dan'), done: { [todayStr]: { d1: { title: 'Workout', category: 'fitness', minutes: 40 } } } }, revision: 0 },
+});
+
+const lbRes = await (await call('/api/arena/leaderboard?period=weekly&category=consistent&scope=public&page=1&limit=10', { cookie: caraCookie })).json();
+assert.equal(lbRes.selfReported, true);
+assert.equal(lbRes.total, 2);
+assert.ok(!JSON.stringify(lbRes).includes('cara@example.com'));
+assert.ok(!JSON.stringify(lbRes).includes('dan@example.com'));
+
+await call('/api/arena/privacy', { method: 'PUT', cookie: caraCookie, body: { leaderboardOptIn: false } });
+const lbAfterOut = await (await call('/api/arena/leaderboard?period=weekly&category=consistent&scope=public')).json();
+assert.equal(lbAfterOut.total, 1);
+assert.equal(lbAfterOut.entries[0].username, 'dan_volt');
+
+await call('/api/arena/privacy', { method: 'PUT', cookie: caraCookie, body: { leaderboardOptIn: true, consentAccepted: true } });
+
+// 17. Friends search (underscore-safe), request, accept, IDOR check & friends leaderboard
+const searchRes = await (await call('/api/arena/users/search?q=dan_v', { cookie: caraCookie })).json();
+assert.equal(searchRes.users.length, 1);
+assert.equal(searchRes.users[0].username, 'dan_volt');
+const frRes = await call('/api/arena/friends/request', { method: 'POST', cookie: caraCookie, body: { username: 'dan_volt' } });
+assert.equal(frRes.status, 201);
+const frId = (await frRes.json()).id;
+assert.equal((await call('/api/arena/friends/respond', { method: 'POST', cookie: caraCookie, body: { requestId: frId, action: 'accept' } })).status, 403);
+assert.equal((await call('/api/arena/friends/respond', { method: 'POST', cookie: danCookie, body: { requestId: frId, action: 'accept' } })).status, 200);
+assert.equal((await (await call('/api/arena/leaderboard?scope=friends', { cookie: caraCookie })).json()).total, 2);
+
+// 18. VOLT Squads
+const sqRes = await call('/api/arena/squads', { method: 'POST', cookie: caraCookie, body: { name: '5 AM Builders', description: 'Daily crew' } });
+assert.equal(sqRes.status, 201);
+const squad = (await sqRes.json()).squad;
+assert.equal((await call(`/api/arena/leaderboard?scope=squad&squadId=${squad.id}`, { cookie: danCookie })).status, 403);
+assert.equal((await call('/api/arena/squads/join', { method: 'POST', cookie: danCookie, body: { inviteCode: squad.invite_code } })).status, 200);
+assert.equal((await (await call(`/api/arena/leaderboard?scope=squad&squadId=${squad.id}`, { cookie: danCookie })).json()).total, 2);
+
+// 19. Community & squad challenges
+const chList = await (await call('/api/arena/challenges', { cookie: caraCookie })).json();
+assert.ok(chList.challenges.some((c) => c.slug === 'seven-day-consistency'));
+assert.equal((await call('/api/arena/challenges/sys-7day-consistency/join', { method: 'POST', cookie: caraCookie })).status, 200);
+assert.equal((await call('/api/arena/challenges', {
+  method: 'POST', cookie: caraCookie,
+  body: { title: 'Weekend Sprint', squadId: squad.id, kind: 'active_days', category: 'all', targetValue: 2, durationDays: 7 },
+})).status, 201);
+
+// 20. Report & block
+assert.equal((await call('/api/arena/report', {
+  method: 'POST', cookie: caraCookie, body: { targetUserId: danInfo.user.id, reason: 'spam', details: 'Test report' },
+})).status, 201);
+assert.equal((await call('/api/arena/block', { method: 'POST', cookie: caraCookie, body: { targetUserId: danInfo.user.id } })).status, 200);
+assert.equal((await (await call('/api/arena/friends', { cookie: caraCookie })).json()).friends.length, 0);
+assert.equal((await (await call('/api/arena/users/search?q=dan_v', { cookie: caraCookie })).json()).users.length, 0);
+
 // Clean up Cara & Dan (verifying full cascade delete)
 assert.equal((await call('/api/auth/account', { method: 'DELETE', cookie: caraCookie, body: { password: 'cara-password-1' } })).status, 200);
 assert.equal((await call('/api/auth/account', { method: 'DELETE', cookie: danCookie, body: { password: 'dan-password-1' } })).status, 200);
-assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM user_preferences WHERE user_id IN (?, ?)').get(caraInfo.user.id, danInfo.user.id).n, 0);
+assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM public_profiles WHERE user_id IN (?, ?)').get(caraInfo.user.id, danInfo.user.id).n, 0);
 
-console.log('All DAYVOLT tests passed: assets, auth, sessions, CSRF, isolation, onboarding preferences, guest merge, idempotent XP, and cascade deletion.');
+console.log('All DAYVOLT tests passed: assets, auth, sessions, CSRF, isolation, onboarding preferences, guest merge, idempotent XP, VOLT Arena, privacy, squads, challenges, block/report, and cascade deletion.');

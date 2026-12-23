@@ -62,10 +62,29 @@ assert.equal(calls[0].url, 'https://dayvolt-test.turso.io/v2/pipeline');
 assert.equal(calls[0].headers.authorization, 'Bearer test-token');
 assert.ok(calls[0].body.requests.length > 5, 'Should auto-run idempotent schema statements');
 
-// Second query reuses cached schema (no duplicate schema batch)
+// Second query reuses cached schema (1 CREATE batch + 2 ALTER migrations + 2 queries = 5)
 const res = await db.prepare('UPDATE users SET name = ? WHERE id = ?').bind('Deepjyoti', 'u1').run();
 assert.equal(res.meta.changes, 1);
-assert.equal(calls.length, 3, 'Schema batch should only run once');
+assert.equal(calls.length, 5, 'Schema batch and migrations should only run once');
+
+// Duplicate column error during ALTER TABLE migration is safely ignored
+resetSchemaCacheForTests();
+const dupDb = createTursoDB({
+  url: 'libsql://dayvolt-dup.turso.io',
+  authToken: 'tok',
+  fetchImpl: async (url, init) => {
+    const reqs = JSON.parse(init.body).requests;
+    const results = reqs.map((r) => {
+      if (r.type === 'close') return { type: 'ok', response: { type: 'close' } };
+      if ((r.stmt.sql || '').startsWith('ALTER TABLE')) {
+        return { type: 'error', error: { message: 'duplicate column name: rest_days' } };
+      }
+      return { type: 'ok', response: { type: 'execute', result: { cols: [], rows: [], affected_row_count: 0 } } };
+    });
+    return new Response(JSON.stringify({ results }), { status: 200, headers: { 'content-type': 'application/json' } });
+  },
+});
+await dupDb.prepare('SELECT 1').first();
 
 // Error propagation test
 const errDb = createTursoDB({

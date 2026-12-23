@@ -51,13 +51,6 @@ export const TOUR_STEPS = [
     title: 'Focus Zone',
     body: 'Run deep-work sessions (15, 25, or 50 min). Finished sessions automatically log as wins and earn XP.',
   },
-  {
-    id: 'arena',
-    page: 'arena',
-    selectors: ['#content .arena-hero', '#content .arena-tabs', '[data-page="arena"]'],
-    title: 'VOLT Arena',
-    body: 'Optional social rankings using a fair 0–100 consistency score, private Squads, friend rankings, and challenges. Private by default!',
-  },
 ];
 
 let active = false;

@@ -481,7 +481,7 @@ export function renderArenaPage(context) {
   `;
 }
 
-export async function handleArenaClick(e) {
+export function handleArenaClick(e) {
   if (!ctx) return false;
   const b = e.target.closest('button');
   if (!b) return false;
@@ -498,90 +498,110 @@ export async function handleArenaClick(e) {
   if (d.arenaReport) { reportModal(d.arenaReport, d.arenaUsername || 'user'); return true; }
 
   if (d.arenaAddFriend) {
-    try {
-      await apiJson('/api/arena/friends/request', { method: 'POST', body: JSON.stringify({ username: d.arenaAddFriend }) });
-      ctx.toast('Friend request sent!');
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson('/api/arena/friends/request', { method: 'POST', body: JSON.stringify({ username: d.arenaAddFriend }) });
+        ctx.toast('Friend request sent!');
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   if (d.arenaFr) {
-    try {
-      await apiJson('/api/arena/friends/respond', { method: 'POST', body: JSON.stringify({ requestId: d.arenaFr, action: d.frAct }) });
-      ctx.toast(d.frAct === 'accept' ? 'Friend added!' : 'Request updated.');
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson('/api/arena/friends/respond', { method: 'POST', body: JSON.stringify({ requestId: d.arenaFr, action: d.frAct }) });
+        ctx.toast(d.frAct === 'accept' ? 'Friend added!' : 'Request updated.');
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   if (d.arenaUnfriend) {
-    try {
-      await apiJson('/api/arena/friends/' + encodeURIComponent(d.arenaUnfriend), { method: 'DELETE' });
-      ctx.toast('Friend removed.');
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson('/api/arena/friends/' + encodeURIComponent(d.arenaUnfriend), { method: 'DELETE' });
+        ctx.toast('Friend removed.');
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   if (d.arenaBlock) {
     if (!confirm('Block this user? This removes any friendship or pending requests between you.')) return true;
-    try {
-      await apiJson('/api/arena/block', { method: 'POST', body: JSON.stringify({ targetUserId: d.arenaBlock }) });
-      ctx.toast('User blocked.');
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson('/api/arena/block', { method: 'POST', body: JSON.stringify({ targetUserId: d.arenaBlock }) });
+        ctx.toast('User blocked.');
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   if (d.arenaUnblock) {
-    try {
-      await apiJson('/api/arena/block/' + encodeURIComponent(d.arenaUnblock), { method: 'DELETE' });
-      ctx.toast('User unblocked.');
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson('/api/arena/block/' + encodeURIComponent(d.arenaUnblock), { method: 'DELETE' });
+        ctx.toast('User unblocked.');
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   if (d.arenaCopyInvite) {
     const link = `${location.origin}${location.pathname}#arena?invite=${d.arenaCopyInvite}`;
-    try { await navigator.clipboard.writeText(link); ctx.toast('Invite link copied!'); }
-    catch { ctx.toast('Invite code: ' + d.arenaCopyInvite); }
+    (async () => {
+      try { await navigator.clipboard.writeText(link); ctx.toast('Invite link copied!'); }
+      catch { ctx.toast('Invite code: ' + d.arenaCopyInvite); }
+    })();
     return true;
   }
   if (d.arenaRotateInvite) {
-    try {
-      await apiJson(`/api/arena/squads/${encodeURIComponent(d.arenaRotateInvite)}/rotate-invite`, { method: 'POST' });
-      ctx.toast('New invite code generated.');
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson(`/api/arena/squads/${encodeURIComponent(d.arenaRotateInvite)}/rotate-invite`, { method: 'POST' });
+        ctx.toast('New invite code generated.');
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   if (d.arenaLeaveSquad) {
     if (!confirm('Leave this squad?')) return true;
-    try {
-      await apiJson(`/api/arena/squads/${encodeURIComponent(d.arenaLeaveSquad)}/leave`, { method: 'POST' });
-      ctx.toast('Left squad.');
-      if (state.squadId === d.arenaLeaveSquad) state.squadId = '';
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson(`/api/arena/squads/${encodeURIComponent(d.arenaLeaveSquad)}/leave`, { method: 'POST' });
+        ctx.toast('Left squad.');
+        if (state.squadId === d.arenaLeaveSquad) state.squadId = '';
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   if (d.arenaChJoin) {
-    try {
-      await apiJson(`/api/arena/challenges/${encodeURIComponent(d.arenaChJoin)}/join`, { method: 'POST' });
-      ctx.toast('Challenge joined!');
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson(`/api/arena/challenges/${encodeURIComponent(d.arenaChJoin)}/join`, { method: 'POST' });
+        ctx.toast('Challenge joined!');
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   if (d.arenaChLeave) {
-    try {
-      await apiJson(`/api/arena/challenges/${encodeURIComponent(d.arenaChLeave)}/leave`, { method: 'POST' });
-      ctx.toast('Left challenge.');
-      loadTabData();
-    } catch (err) { ctx.toast(err.message); }
+    (async () => {
+      try {
+        await apiJson(`/api/arena/challenges/${encodeURIComponent(d.arenaChLeave)}/leave`, { method: 'POST' });
+        ctx.toast('Left challenge.');
+        loadTabData();
+      } catch (err) { ctx.toast(err.message); }
+    })();
     return true;
   }
   return false;
 }
 
-export async function handleArenaChange(e) {
+export function handleArenaChange(e) {
   if (e.target.matches('[data-arena-squad-select]')) {
     state.squadId = e.target.value;
     state.page = 1;
